@@ -125,18 +125,50 @@ def _confirm_cost(estimated_usd: float, threshold: float, auto_yes: bool) -> Non
         raise RuntimeError("Deteccion cancelada por el usuario.")
 
 
+def build_prompts(config: dict[str, Any], video_dir: Path) -> list[str]:
+    """Everything needed to know the prompts (and thus estimate cost) without calling
+    the LLM -- shared by run() and the web UI's pre-flight cost estimate."""
+    transcript_path = video_dir / "transcript.json"
+    features_path = video_dir / "audio_features.json"
+    if not transcript_path.exists():
+        raise FileNotFoundError(f"No encuentro {transcript_path}. Corre primero el STEP 2 (transcribe).")
+    if not features_path.exists():
+        raise FileNotFoundError(f"No encuentro {features_path}. Corre primero el STEP 3 (analyze).")
+
+    cfg = config["detect"]
+    with open(transcript_path, encoding="utf-8") as f:
+        transcript = json.load(f)
+    with open(features_path, encoding="utf-8") as f:
+        features = json.load(f)
+
+    segments = transcript.get("segments", [])
+    if not segments:
+        return []
+
+    peaks = _merge_ranges(features["windows"], "is_emotion_peak")
+    laughs = _merge_ranges(features["windows"], "is_laugh_or_scream")
+    peaks_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in peaks) or "(ninguno)"
+    laughs_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in laughs) or "(ninguno)"
+
+    patterns_block = _load_patterns_block(config["_data_dir"])
+
+    max_chars = int(cfg["max_input_tokens_per_call"] * llm.CHARS_PER_TOKEN_ESTIMATE * 0.7)
+    chunks = _split_into_chunks(segments, max_chars, cfg["chunk_overlap_seconds"])
+    return [_build_prompt(chunk, peaks_block, laughs_block, patterns_block, cfg) for chunk in chunks]
+
+
+def estimate_cost(config: dict[str, Any], video_dir: Path) -> tuple[float, int]:
+    """(estimated_shadow_cost_usd, n_calls) for detecting on this video, without calling the LLM."""
+    prompts = build_prompts(config, video_dir)
+    model = config["detect"]["model"]
+    return sum(llm.estimate_cost_usd(p, model) for p in prompts), len(prompts)
+
+
 def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     video_path: Path = args.video
     video_id = video_id_for(video_path)
     video_dir = config["_data_dir"] / video_id
-    transcript_path = video_dir / "transcript.json"
-    features_path = video_dir / "audio_features.json"
     output_path = video_dir / "clips_detected.json"
-
-    if not transcript_path.exists():
-        raise FileNotFoundError(f"No encuentro {transcript_path}. Corre primero: python cli.py transcribe \"{video_path}\"")
-    if not features_path.exists():
-        raise FileNotFoundError(f"No encuentro {features_path}. Corre primero: python cli.py analyze \"{video_path}\"")
 
     if output_path.exists() and not getattr(args, "force", False):
         logger.info("clips_detected.json ya existe para '%s' (usa --force para re-generar). Saltando.", video_id)
@@ -145,31 +177,17 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     cfg = config["detect"]
     llm.check_claude_cli()
 
-    with open(transcript_path, encoding="utf-8") as f:
-        transcript = json.load(f)
-    with open(features_path, encoding="utf-8") as f:
-        features = json.load(f)
-
-    segments = transcript.get("segments", [])
-    if not segments:
+    prompts = build_prompts(config, video_dir)
+    if not prompts:
         logger.warning("Transcript sin segmentos, no hay nada para detectar.")
         _write_output(output_path, cfg["model"], [], 0, 0.0)
         return
 
-    peaks = _merge_ranges(features["windows"], "is_emotion_peak")
-    laughs = _merge_ranges(features["windows"], "is_laugh_or_scream")
-    peaks_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in peaks) or "(ninguno)"
-    laughs_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in laughs) or "(ninguno)"
-
-    patterns_block = _load_patterns_block(config["_data_dir"])
-    if patterns_block:
+    if config["_data_dir"].joinpath("patterns.md").exists():
         logger.info("Usando patrones aprendidos de data/patterns.md como contexto extra.")
 
-    max_chars = int(cfg["max_input_tokens_per_call"] * llm.CHARS_PER_TOKEN_ESTIMATE * 0.7)
-    chunks = _split_into_chunks(segments, max_chars, cfg["chunk_overlap_seconds"])
-    logger.info("Transcript dividido en %d llamada(s) a Claude Code.", len(chunks))
+    logger.info("Transcript dividido en %d llamada(s) a Claude Code.", len(prompts))
 
-    prompts = [_build_prompt(chunk, peaks_block, laughs_block, patterns_block, cfg) for chunk in chunks]
     total_estimated = sum(llm.estimate_cost_usd(p, cfg["model"]) for p in prompts)
     _confirm_cost(total_estimated, cfg["cost_confirmation_threshold_usd"], getattr(args, "yes", False))
 

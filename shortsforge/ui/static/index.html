@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>ShortsForge</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2e38; --text: #e6e8ec;
+    --muted: #8b91a0; --accent: #6d8dff; --accent-fg: #0b0d12;
+    --ok: #4caf6f; --err: #e2584d; --warn: #d9a441;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f6f8; --panel: #ffffff; --border: #dfe2e8; --text: #1c1f26;
+      --muted: #5b6270; --accent: #3757ee; --accent-fg: #ffffff;
+      --ok: #2f8f57; --err: #c0392b; --warn: #a8710f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    padding: 24px; max-width: 960px; margin: 0 auto;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 0.9rem; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px 20px; margin-bottom: 18px;
+  }
+  .panel h2 { font-size: 1rem; margin: 0 0 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=text], textarea {
+    flex: 1; min-width: 200px; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.9rem;
+    font-family: inherit;
+  }
+  textarea { width: 100%; min-height: 70px; resize: vertical; }
+  button {
+    background: var(--accent); color: var(--accent-fg); border: none; border-radius: 6px;
+    padding: 8px 14px; font-size: 0.85rem; cursor: pointer; font-weight: 600;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .step {
+    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .step:last-child { border-bottom: none; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+  .dot.done { background: var(--ok); }
+  .step-name { min-width: 110px; font-weight: 600; font-size: 0.9rem; }
+  .step-desc { color: var(--muted); font-size: 0.8rem; flex: 1; }
+  label.chk { display: flex; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+  .log {
+    background: #05060a; color: #b9c0d4; font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.78rem; padding: 10px; border-radius: 6px; max-height: 220px; overflow-y: auto;
+    white-space: pre-wrap; margin-top: 8px; display: none;
+  }
+  .log.visible { display: block; }
+  .log .err { color: #ff8a80; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.72rem;
+    font-weight: 600; background: var(--border); color: var(--text);
+  }
+  .video-pill {
+    display: inline-block; padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border);
+    cursor: pointer; margin: 0 6px 6px 0; font-size: 0.82rem;
+  }
+  .video-pill.active { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  a { color: var(--accent); }
+  .file-list { list-style: none; padding: 0; margin: 0; font-size: 0.85rem; }
+  .file-list li { padding: 4px 0; }
+  .hint { color: var(--muted); font-size: 0.78rem; margin-top: 6px; }
+  #currentVideo { font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>ShortsForge</h1>
+<div class="subtitle">Pipeline de gameplay a shorts, sin comandos.</div>
+
+<div class="panel">
+  <h2>Cargar video</h2>
+  <div class="row">
+    <input type="text" id="videoPathInput" placeholder="Ruta completa al video (mp4/mkv)">
+    <button onclick="loadVideo()">Cargar</button>
+  </div>
+  <div class="hint">Ej: C:\Users\vos\Videos\stream_2026_01_15.mp4</div>
+  <div id="videoList" style="margin-top:14px;"></div>
+</div>
+
+<div class="panel" id="pipelinePanel" style="display:none;">
+  <h2>Pipeline: <span id="currentVideo"></span></h2>
+  <div id="steps"></div>
+</div>
+
+<div class="panel" id="candidatesPanel" style="display:none;">
+  <h2>Candidatos <a id="reportLink" href="#" target="_blank" style="font-size:0.8rem; font-weight:normal;">(ver reporte completo)</a></h2>
+  <table id="candidatesTable"><thead>
+    <tr><th>#</th><th>Score</th><th>Tipo</th><th>Rango</th><th>Hook</th><th>Titulo sugerido</th></tr>
+  </thead><tbody></tbody></table>
+</div>
+
+<div class="panel" id="exportsPanel" style="display:none;">
+  <h2>Archivos exportados</h2>
+  <ul class="file-list" id="exportsList"></ul>
+</div>
+
+<div class="panel">
+  <h2>Research (STEP 8, opcional)</h2>
+  <textarea id="researchUrls" placeholder="Una URL por linea..."></textarea>
+  <div class="row" style="margin-top:8px;">
+    <button onclick="runResearch()">Analizar shorts</button>
+    <label class="chk"><input type="checkbox" id="researchForce"> forzar re-analisis</label>
+  </div>
+  <div class="log" id="researchLog"></div>
+  <div class="hint" style="margin-top:10px;">Patrones acumulados hasta ahora:</div>
+  <pre id="patternsView" style="white-space:pre-wrap; font-size:0.8rem; color:var(--muted); max-height:160px; overflow-y:auto;"></pre>
+</div>
+
+<script>
+const STEPS = [
+  {id: "ingest", name: "1. Ingest", desc: "Extraer audio y metadata"},
+  {id: "transcribe", name: "2. Transcribe", desc: "Transcripcion con faster-whisper"},
+  {id: "analyze", name: "3. Analyze", desc: "Picos de energia de audio"},
+  {id: "detect", name: "4. Detect", desc: "Deteccion de clips (LLM)"},
+  {id: "rank", name: "5. Rank", desc: "Merge y ranking + reporte"},
+  {id: "export", name: "6. Export", desc: "FCPXML / EDL / SRT para Resolve"},
+  {id: "render", name: "7. Render (opcional)", desc: "MP4 vertical final con subtitulos quemados"},
+];
+
+let currentVideoId = null;
+
+function el(html) {
+  const t = document.createElement("template");
+  t.innerHTML = html.trim();
+  return t.content.firstChild;
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({detail: res.statusText}));
+    throw new Error(body.detail || res.statusText);
+  }
+  return res.json();
+}
+
+async function loadVideo() {
+  const path = document.getElementById("videoPathInput").value.trim();
+  if (!path) return;
+  try {
+    const data = await api("/api/videos", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({video_path: path}),
+    });
+    await refreshVideoList();
+    selectVideo(data.video_id);
+  } catch (e) {
+    alert("No pude cargar el video: " + e.message);
+  }
+}
+
+async function refreshVideoList() {
+  const videos = await api("/api/videos");
+  const list = document.getElementById("videoList");
+  list.innerHTML = "";
+  videos.forEach(v => {
+    const pill = el(`<span class="video-pill ${v.video_id === currentVideoId ? "active" : ""}">${v.video_id}</span>`);
+    pill.onclick = () => selectVideo(v.video_id);
+    list.appendChild(pill);
+  });
+}
+
+async function selectVideo(videoId) {
+  currentVideoId = videoId;
+  document.getElementById("currentVideo").textContent = videoId;
+  document.getElementById("pipelinePanel").style.display = "block";
+  document.getElementById("reportLink").href = `/api/videos/${videoId}/report`;
+  await refreshVideoList();
+  await renderSteps();
+}
+
+async function renderSteps() {
+  const status = await api(`/api/videos/${currentVideoId}/status`);
+  const container = document.getElementById("steps");
+  container.innerHTML = "";
+  STEPS.forEach(step => {
+    const done = status[step.id];
+    const row = el(`
+      <div class="step">
+        <span class="dot ${done ? "done" : ""}"></span>
+        <span class="step-name">${step.name}</span>
+        <span class="step-desc">${step.desc}</span>
+        <label class="chk"><input type="checkbox" class="force-chk"> forzar</label>
+        <button class="run-btn">${done ? "Re-correr" : "Correr"}</button>
+      </div>
+    `);
+    const btn = row.querySelector(".run-btn");
+    const forceChk = row.querySelector(".force-chk");
+    const log = el(`<div class="log"></div>`);
+    row.appendChild(log);
+    btn.onclick = () => runStep(step.id, forceChk.checked, btn, log);
+    container.appendChild(row);
+  });
+
+  if (status.rank) loadCandidates();
+  if (status.export || status.render) loadExports();
+}
+
+async function runStep(stepId, force, btn, logEl) {
+  if (stepId === "detect") {
+    try {
+      const est = await api(`/api/videos/${currentVideoId}/estimate_detect_cost`);
+      const msg = `Esto va a llamar a Claude Code ${est.n_calls} vez(es), consumo referencial ~$${est.estimated_cost_usd.toFixed(2)} de tu cuota. Continuar?`;
+      if (!confirm(msg)) return;
+    } catch (e) {
+      alert("No pude estimar el costo: " + e.message);
+      return;
+    }
+  }
+
+  btn.disabled = true;
+  logEl.classList.add("visible");
+  logEl.textContent = "";
+
+  const url = `/api/videos/${currentVideoId}/run/${stepId}?force=${force}`;
+  const source = new EventSource(url);
+
+  source.onmessage = (ev) => {
+    logEl.textContent += ev.data + "\n";
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+  source.addEventListener("done", async () => {
+    source.close();
+    btn.disabled = false;
+    await renderSteps();
+  });
+  source.addEventListener("error", (ev) => {
+    if (ev.data) {
+      const line = el(`<div class="err"></div>`);
+      line.textContent = "ERROR: " + ev.data;
+      logEl.appendChild(line);
+    }
+    source.close();
+    btn.disabled = false;
+  });
+}
+
+async function loadCandidates() {
+  const data = await api(`/api/videos/${currentVideoId}/candidates`);
+  const panel = document.getElementById("candidatesPanel");
+  const tbody = document.querySelector("#candidatesTable tbody");
+  tbody.innerHTML = "";
+  if (!data.candidates.length) { panel.style.display = "none"; return; }
+  panel.style.display = "block";
+  data.candidates.forEach((c, i) => {
+    const fmt = s => new Date(s * 1000).toISOString().substr(11, 8);
+    tbody.appendChild(el(`
+      <tr>
+        <td>${i + 1}</td>
+        <td>${c.final_score.toFixed(1)}</td>
+        <td><span class="badge">${c.tipo}</span></td>
+        <td>${fmt(c.start)} - ${fmt(c.end)}</td>
+        <td>${c.hook}</td>
+        <td>${c.titulo_sugerido}</td>
+      </tr>
+    `));
+  });
+}
+
+async function loadExports() {
+  const data = await api(`/api/videos/${currentVideoId}/exports`);
+  const panel = document.getElementById("exportsPanel");
+  const list = document.getElementById("exportsList");
+  list.innerHTML = "";
+  if (!data.files.length) { panel.style.display = "none"; return; }
+  panel.style.display = "block";
+  data.files.forEach(f => {
+    list.appendChild(el(`<li><a href="/files/${f}" target="_blank">${f}</a></li>`));
+  });
+}
+
+function runResearch() {
+  const raw = document.getElementById("researchUrls").value;
+  const urls = raw.split("\n").map(s => s.trim()).filter(Boolean);
+  if (!urls.length) return;
+  const force = document.getElementById("researchForce").checked;
+  const logEl = document.getElementById("researchLog");
+  logEl.classList.add("visible");
+  logEl.textContent = "";
+
+  const url = `/api/research/run?urls=${encodeURIComponent(urls.join(","))}&force=${force}`;
+  const source = new EventSource(url);
+  source.onmessage = (ev) => {
+    logEl.textContent += ev.data + "\n";
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+  source.addEventListener("done", () => { source.close(); loadPatterns(); });
+  source.addEventListener("error", (ev) => {
+    if (ev.data) logEl.textContent += "ERROR: " + ev.data + "\n";
+    source.close();
+  });
+}
+
+async function loadPatterns() {
+  const data = await api("/api/patterns");
+  document.getElementById("patternsView").textContent = data.content || "(sin patrones todavia)";
+}
+
+refreshVideoList();
+loadPatterns();
+</script>
+</body>
+</html>

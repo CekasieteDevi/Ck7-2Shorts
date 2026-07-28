@@ -13,6 +13,7 @@ from pathlib import Path
 
 from core import audio_features, detect, export, ingest, rank, render, research, transcribe
 from core.config import load_config, setup_logging
+from ui import server as ui_server
 
 logger = logging.getLogger("shortsforge")
 
@@ -74,6 +75,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_pipeline.add_argument("--yes", action="store_true", help="No pedir confirmacion de costo antes de la pasada 2 de detect")
     p_pipeline.add_argument("--skip", nargs="*", default=[], choices=["ingest", "transcribe", "analyze", "detect", "rank", "export"], help="Steps a saltear")
     p_pipeline.set_defaults(func=None)  # handled separately in main()
+
+    p_ui = sub.add_parser("ui", help="STEP 9: interfaz web local (sin comandos)")
+    p_ui.add_argument("--port", type=int, default=8000, help="Puerto (default: 8000)")
+    p_ui.add_argument("--no-browser", action="store_true", help="No abrir el navegador automaticamente")
+    p_ui.set_defaults(func=ui_server.run)
 
     return parser
 
