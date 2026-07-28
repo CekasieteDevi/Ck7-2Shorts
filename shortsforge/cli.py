@@ -56,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_export = sub.add_parser("export", help="STEP 6: exportar FCPXML / EDL / SRT para DaVinci Resolve")
     _add_video_arg(p_export)
+    p_export.add_argument("--force", action="store_true", help="Re-generar aunque ya existan exports")
     p_export.set_defaults(func=export.run)
 
     p_render = sub.add_parser("render", help="STEP 7 (opcional): renderizar clips finales 9:16 con subtitulos")
