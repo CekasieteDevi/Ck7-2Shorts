@@ -174,6 +174,10 @@ async function refreshVideoList() {
     pill.onclick = () => selectVideo(v.video_id);
     list.appendChild(pill);
   });
+  // restore last-used video across page reloads instead of losing your place
+  if (!currentVideoId && videos.length) {
+    selectVideo(videos[videos.length - 1].video_id);
+  }
 }
 
 async function selectVideo(videoId) {
