@@ -46,7 +46,10 @@ def setup_logging(verbose: bool = False) -> None:
     )
     # noisy third-party loggers
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
+    logging.getLogger("filelock").setLevel(logging.WARNING)
+    logging.getLogger("numba").setLevel(logging.WARNING)
 
 
 def video_id_for(video_path: Path) -> str:

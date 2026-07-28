@@ -40,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_analyze = sub.add_parser("analyze", help="STEP 3: features de audio (energia, picos)")
     _add_video_arg(p_analyze)
+    p_analyze.add_argument("--force", action="store_true", help="Re-generar aunque ya exista audio_features.json")
     p_analyze.set_defaults(func=audio_features.run)
 
     p_detect = sub.add_parser("detect", help="STEP 4: deteccion de clips via LLM (Haiku + Sonnet)")
