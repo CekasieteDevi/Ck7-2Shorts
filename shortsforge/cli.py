@@ -51,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rank = sub.add_parser("rank", help="STEP 5: merge y ranking de candidatos")
     _add_video_arg(p_rank)
+    p_rank.add_argument("--force", action="store_true", help="Re-generar aunque ya exista candidates.json")
     p_rank.set_defaults(func=rank.run)
 
     p_export = sub.add_parser("export", help="STEP 6: exportar FCPXML / EDL / SRT para DaVinci Resolve")
