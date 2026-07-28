@@ -45,7 +45,7 @@ export:
   srt_max_words_per_line: 4
 
 render:
-  enabled: false
+  enabled: true
   aspect_ratio: "9:16"
   layout: centered_crop        # centered_crop | facecam_top_gameplay_bottom
   facecam:                     # only used when layout = facecam_top_gameplay_bottom
