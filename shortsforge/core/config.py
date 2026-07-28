@@ -1,12 +1,10 @@
-"""Config and environment loading shared by every subcommand."""
+"""Config loading shared by every subcommand."""
 
 import logging
-import os
 from pathlib import Path
 from typing import Any
 
 import yaml
-from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -25,17 +23,6 @@ def load_config(path: Path | str | None = None) -> dict[str, Any]:
     config["_data_dir"] = PROJECT_ROOT / config["project"]["data_dir"]
     config["_output_dir"] = PROJECT_ROOT / config["project"]["output_dir"]
     return config
-
-
-def load_api_key() -> str:
-    load_dotenv(PROJECT_ROOT / ".env")
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError(
-            "Falta ANTHROPIC_API_KEY. Copia .env.example a .env y completa tu API key "
-            "(https://console.anthropic.com/settings/keys)."
-        )
-    return api_key
 
 
 def setup_logging(verbose: bool = False) -> None:

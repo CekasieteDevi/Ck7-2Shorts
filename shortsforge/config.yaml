@@ -23,14 +23,17 @@ audio_features:
   peak_percentile: 90          # windows above this percentile are flagged as emotion peaks
 
 detect:
-  screening_model: claude-haiku-4-5      # pass 1: cheap, high-volume chunk screening
-  ranking_model: claude-sonnet-4-6       # pass 2: detailed clip detection on survivors
-  chunk_duration_seconds: 180
-  chunk_overlap_seconds: 20
-  context_padding_seconds: 30
+  # Uses the Claude Code CLI (`claude -p`) as the LLM backend instead of the Anthropic
+  # API, so it rides the user's Pro/Max subscription quota instead of per-token billing.
+  # Given that, one call over the full transcript beats many small chunk calls (each
+  # call carries fixed system-prompt overhead) -- only split for very long/dense videos.
+  model: sonnet                          # claude CLI --model alias: sonnet | opus | haiku | fable
+  max_input_tokens_per_call: 80000       # split transcript into multiple calls above this (rough estimate)
+  chunk_overlap_seconds: 60              # context overlap between chunks when splitting long videos
   clip_min_seconds: 15
   clip_max_seconds: 59
-  cost_confirmation_threshold_usd: 0.50  # ask before pass 2 if estimated cost exceeds this
+  cost_confirmation_threshold_usd: 0.50  # ask before running if estimated shadow-cost exceeds this
+  timeout_seconds: 300                   # per-call timeout
 
 rank:
   llm_weight: 0.6

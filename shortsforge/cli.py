@@ -43,9 +43,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--force", action="store_true", help="Re-generar aunque ya exista audio_features.json")
     p_analyze.set_defaults(func=audio_features.run)
 
-    p_detect = sub.add_parser("detect", help="STEP 4: deteccion de clips via LLM (Haiku + Sonnet)")
+    p_detect = sub.add_parser("detect", help="STEP 4: deteccion de clips via LLM (Claude Code CLI)")
     _add_video_arg(p_detect)
-    p_detect.add_argument("--yes", action="store_true", help="No pedir confirmacion de costo antes de la pasada 2")
+    p_detect.add_argument("--yes", action="store_true", help="No pedir confirmacion de costo estimado antes de llamar al LLM")
+    p_detect.add_argument("--force", action="store_true", help="Re-generar aunque ya exista clips_detected.json")
     p_detect.set_defaults(func=detect.run)
 
     p_rank = sub.add_parser("rank", help="STEP 5: merge y ranking de candidatos")
