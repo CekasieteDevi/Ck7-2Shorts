@@ -43,9 +43,10 @@
   button:disabled { opacity: 0.5; cursor: not-allowed; }
   button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
   .step {
-    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0;
     border-bottom: 1px solid var(--border);
   }
+  .step .log, .step .progress-wrap { flex-basis: 100%; }
   .step:last-child { border-bottom: none; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
   .dot.done { background: var(--ok); }
@@ -59,6 +60,23 @@
   }
   .log.visible { display: block; }
   .log .err { color: #ff8a80; }
+  .progress-wrap { display: none; margin-top: 8px; }
+  .progress-wrap.visible { display: block; }
+  .progress-track {
+    height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; position: relative;
+  }
+  .progress-fill {
+    height: 100%; width: 0%; background: var(--accent); border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+  .progress-fill.indeterminate {
+    width: 40% !important; position: absolute; animation: progress-slide 1.1s ease-in-out infinite;
+  }
+  @keyframes progress-slide {
+    0% { left: -40%; }
+    100% { left: 100%; }
+  }
+  .progress-label { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
   table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
   th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; }
@@ -390,9 +408,16 @@ async function renderSteps() {
     `);
     const btn = row.querySelector(".run-btn");
     const forceChk = row.querySelector(".force-chk");
+    const progress = el(`
+      <div class="progress-wrap">
+        <div class="progress-track"><div class="progress-fill indeterminate"></div></div>
+        <div class="progress-label"></div>
+      </div>
+    `);
     const log = el(`<div class="log"></div>`);
+    row.appendChild(progress);
     row.appendChild(log);
-    btn.onclick = () => runStep(step.id, forceChk.checked, btn, log);
+    btn.onclick = () => runStep(step.id, forceChk.checked, btn, log, progress);
     container.appendChild(row);
   });
 
@@ -400,7 +425,7 @@ async function renderSteps() {
   if (status.export || status.render) loadExports();
 }
 
-async function runStep(stepId, force, btn, logEl) {
+async function runStep(stepId, force, btn, logEl, progressEl) {
   if (stepId === "detect") {
     try {
       const est = await api(`/api/videos/${currentVideoId}/estimate_detect_cost`);
@@ -416,6 +441,13 @@ async function runStep(stepId, force, btn, logEl) {
   logEl.classList.add("visible");
   logEl.textContent = "";
 
+  const fill = progressEl.querySelector(".progress-fill");
+  const label = progressEl.querySelector(".progress-label");
+  fill.classList.add("indeterminate");
+  fill.style.width = "0%";
+  label.textContent = "";
+  progressEl.classList.add("visible");
+
   let url = `/api/videos/${currentVideoId}/run/${stepId}?force=${force}`;
   if (stepId === "ingest") {
     url += `&start=${rangeStart}&end=${rangeEnd}`;
@@ -425,10 +457,18 @@ async function runStep(stepId, force, btn, logEl) {
   source.onmessage = (ev) => {
     logEl.textContent += ev.data + "\n";
     logEl.scrollTop = logEl.scrollHeight;
+
+    const match = ev.data.match(/Progreso:\s*(\d+)%\s*(\(.*\))?/);
+    if (match) {
+      fill.classList.remove("indeterminate");
+      fill.style.width = match[1] + "%";
+      label.textContent = `${match[1]}% ${match[2] || ""}`;
+    }
   };
   source.addEventListener("done", async () => {
     source.close();
     btn.disabled = false;
+    progressEl.classList.remove("visible");
     await renderSteps();
   });
   source.addEventListener("error", (ev) => {
@@ -439,6 +479,7 @@ async function runStep(stepId, force, btn, logEl) {
     }
     source.close();
     btn.disabled = false;
+    progressEl.classList.remove("visible");
   });
 }
 

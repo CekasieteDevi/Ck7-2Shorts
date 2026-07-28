@@ -245,12 +245,16 @@ def _stream_step(func, args: argparse.Namespace, config: dict[str, Any]):
         result: dict[str, str | None] = {"error": None}
 
         def worker():
+            # Release tied to the *work* finishing, not to this SSE response being
+            # fully drained -- a client that disconnects mid-run (closed tab, browser
+            # crash) must not leave the lock held until this generator gets GC'd.
             try:
                 func(args, config)
             except Exception as e:
                 result["error"] = str(e)
             finally:
                 log_queue.put(None)
+                _run_lock.release()
 
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
@@ -268,7 +272,6 @@ def _stream_step(func, args: argparse.Namespace, config: dict[str, Any]):
                 yield "event: done\ndata: ok\n\n"
         finally:
             target_logger.removeHandler(handler)
-            _run_lock.release()
 
     return StreamingResponse(generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
