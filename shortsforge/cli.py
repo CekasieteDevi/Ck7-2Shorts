@@ -65,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_research = sub.add_parser("research", help="STEP 8 (opcional): analizar shorts virales de referencia")
     p_research.add_argument("urls", nargs="+", help="URLs de shorts a analizar")
+    p_research.add_argument("--force", action="store_true", help="Re-analizar aunque ya exista analysis.json para ese short")
     p_research.set_defaults(func=research.run)
 
     p_pipeline = sub.add_parser("pipeline", help="Correr ingest -> transcribe -> analyze -> detect -> rank -> export en secuencia")

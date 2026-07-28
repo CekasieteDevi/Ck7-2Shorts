@@ -67,7 +67,17 @@ def _split_into_chunks(segments: list[dict], max_chars: int, overlap_seconds: fl
     return with_overlap
 
 
-def _build_prompt(chunk_segments: list[dict], peaks_block: str, laughs_block: str, cfg: dict[str, Any]) -> str:
+def _load_patterns_block(data_dir: Path) -> str:
+    patterns_path = data_dir / "patterns.md"
+    if not patterns_path.exists():
+        return ""
+    content = patterns_path.read_text(encoding="utf-8").strip()
+    if not content:
+        return ""
+    return f"\n\nPatrones aprendidos de shorts virales de referencia (STEP 8, usalos como guia, no como regla rigida):\n{content}"
+
+
+def _build_prompt(chunk_segments: list[dict], peaks_block: str, laughs_block: str, patterns_block: str, cfg: dict[str, Any]) -> str:
     transcript_block = "\n".join(f"[{s['start']:.1f}-{s['end']:.1f}s] {s['text']}" for s in chunk_segments)
     return f"""Sos un editor experto en encontrar momentos cortables (shorts) de videos de gameplay en espanol.
 
@@ -95,6 +105,7 @@ Picos de energia de audio detectados en este tramo (posibles reacciones fuertes)
 
 Ventanas marcadas como risa/grito por heuristica de audio:
 {laughs_block}
+{patterns_block}
 
 Devolve los clips ordenados por score descendente."""
 
@@ -150,11 +161,15 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     peaks_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in peaks) or "(ninguno)"
     laughs_block = ", ".join(f"{s:.1f}s-{e:.1f}s" for s, e in laughs) or "(ninguno)"
 
+    patterns_block = _load_patterns_block(config["_data_dir"])
+    if patterns_block:
+        logger.info("Usando patrones aprendidos de data/patterns.md como contexto extra.")
+
     max_chars = int(cfg["max_input_tokens_per_call"] * llm.CHARS_PER_TOKEN_ESTIMATE * 0.7)
     chunks = _split_into_chunks(segments, max_chars, cfg["chunk_overlap_seconds"])
     logger.info("Transcript dividido en %d llamada(s) a Claude Code.", len(chunks))
 
-    prompts = [_build_prompt(chunk, peaks_block, laughs_block, cfg) for chunk in chunks]
+    prompts = [_build_prompt(chunk, peaks_block, laughs_block, patterns_block, cfg) for chunk in chunks]
     total_estimated = sum(llm.estimate_cost_usd(p, cfg["model"]) for p in prompts)
     _confirm_cost(total_estimated, cfg["cost_confirmation_threshold_usd"], getattr(args, "yes", False))
 

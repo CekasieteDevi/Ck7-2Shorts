@@ -60,6 +60,8 @@ render:
     outline_width: 4
 
 research:
-  scene_change_threshold: 0.3
+  analysis_model: sonnet                 # claude CLI --model alias (matches detect.model)
   frames_per_short: 5
-  analysis_model: claude-sonnet-4-6
+  scene_change_threshold: 0.3
+  sleep_between_urls_seconds: 3          # politeness delay between downloads
+  timeout_seconds: 300

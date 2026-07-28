@@ -78,11 +78,16 @@ def complete_json(
     system: str | None = None,
     max_retries: int = 3,
     timeout_seconds: int = 300,
+    allow_read_tool: bool = False,
 ) -> tuple[dict[str, Any], float]:
     """Run one headless Claude Code call constrained to json_schema.
 
     Returns (structured_output, shadow_cost_usd). Retries with backoff on transient
     failures (non-zero exit, timeout, is_error, missing structured_output).
+
+    allow_read_tool=True enables (and pre-authorizes) the Read tool, so the prompt can
+    reference local image file paths for Claude to view -- used by research.py's
+    multimodal frame analysis (STEP 8). Read can view images as well as text files.
     """
     claude_bin = _claude_executable()
 
@@ -90,11 +95,14 @@ def complete_json(
         claude_bin, "-p", prompt,
         "--model", model,
         "--output-format", "json",
-        "--tools", "",
         "--no-session-persistence",
         "--exclude-dynamic-system-prompt-sections",
         "--json-schema", json.dumps(json_schema),
     ]
+    if allow_read_tool:
+        cmd += ["--tools", "Read", "--allowedTools", "Read"]
+    else:
+        cmd += ["--tools", ""]
     if system:
         cmd += ["--append-system-prompt", system]
 
