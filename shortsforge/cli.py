@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_transcribe = sub.add_parser("transcribe", help="STEP 2: transcribir audio con faster-whisper")
     _add_video_arg(p_transcribe)
+    p_transcribe.add_argument("--force", action="store_true", help="Re-transcribir aunque ya exista transcript.json")
     p_transcribe.set_defaults(func=transcribe.run)
 
     p_analyze = sub.add_parser("analyze", help="STEP 3: features de audio (energia, picos)")

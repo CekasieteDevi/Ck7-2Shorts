@@ -14,7 +14,7 @@ transcribe:
   fallback_model: medium       # used automatically if large-v3 fails to load (e.g. no GPU/VRAM)
   device: auto                 # auto | cpu | cuda
   compute_type: auto           # auto -> float16 on cuda, int8 on cpu
-  language: es
+  language: es                 # codigo ISO (es, en, ...) o "auto" para deteccion automatica
   word_timestamps: true
   vad_filter: true
 
