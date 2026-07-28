@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from core import audio_features, detect, export, ingest, rank, render, research, transcribe
+from core import audio_features, detect, export, ffmpeg_utils, ingest, rank, render, research, transcribe
 from core.config import video_id_for
 
 logger = logging.getLogger("shortsforge.ui")
@@ -74,9 +74,30 @@ def _video_dir(config: dict[str, Any], video_id: str) -> Path:
 def _video_status(config: dict[str, Any], video_id: str) -> dict[str, Any]:
     video_dir = _video_dir(config, video_id)
     out_dir = config["_output_dir"] / video_id
+    metadata_path = video_dir / "metadata.json"
+
+    duration_seconds = None
+    analysis_start = None
+    analysis_end = None
+    if metadata_path.exists():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        duration_seconds = metadata.get("duration_seconds")
+        analysis_start = metadata.get("analysis_start", 0.0)
+        analysis_end = metadata.get("analysis_end", duration_seconds)
+    elif video_id in app.state.video_paths:
+        # not ingested yet, but registered this session -- probe just for duration
+        # so the range slider has bounds before the user ever clicks "Correr"
+        try:
+            duration_seconds = ffmpeg_utils.probe_metadata(app.state.video_paths[video_id])["duration_seconds"]
+        except RuntimeError:
+            pass
+
     return {
         "video_id": video_id,
-        "ingest": (video_dir / "metadata.json").exists(),
+        "duration_seconds": duration_seconds,
+        "analysis_start": analysis_start,
+        "analysis_end": analysis_end,
+        "ingest": metadata_path.exists(),
         "transcribe": (video_dir / "transcript.json").exists(),
         "analyze": (video_dir / "audio_features.json").exists(),
         "detect": (video_dir / "clips_detected.json").exists(),
@@ -214,12 +235,12 @@ def _stream_step(func, args: argparse.Namespace, config: dict[str, Any]):
 
 
 @app.get("/api/videos/{video_id}/run/{step}")
-def run_step(video_id: str, step: str, request: Request, force: bool = False):
+def run_step(video_id: str, step: str, request: Request, force: bool = False, start: float | None = None, end: float | None = None):
     if step not in STEP_FUNCS:
         raise HTTPException(404, f"Step desconocido: {step}")
     config = request.app.state.config
     video_path = _resolve_video_path(config, video_id)
-    args = _make_args(video=video_path, force=force)
+    args = _make_args(video=video_path, force=force, start=start, end=end)
     return _stream_step(STEP_FUNCS[step], args, config)
 
 

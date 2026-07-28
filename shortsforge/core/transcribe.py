@@ -103,11 +103,26 @@ def transcribe_audio(audio_path: Path, cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _shift_segments(segments: list[dict[str, Any]], offset: float) -> None:
+    """audio.wav may start partway into the source video (analysis range from STEP 1);
+    shift timestamps back to absolute video time so detect/rank/export/render -- which
+    all cut the ORIGINAL video at these timestamps -- stay correct."""
+    if not offset:
+        return
+    for seg in segments:
+        seg["start"] += offset
+        seg["end"] += offset
+        for w in seg.get("words", []):
+            w["start"] += offset
+            w["end"] += offset
+
+
 def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     video_path: Path = args.video
     video_id = video_id_for(video_path)
     video_dir = config["_data_dir"] / video_id
     audio_path = video_dir / "audio.wav"
+    metadata_path = video_dir / "metadata.json"
     transcript_path = video_dir / "transcript.json"
 
     if not audio_path.exists():
@@ -120,6 +135,11 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
         return
 
     result = transcribe_audio(audio_path, config["transcribe"])
+
+    analysis_start = 0.0
+    if metadata_path.exists():
+        analysis_start = json.loads(metadata_path.read_text(encoding="utf-8")).get("analysis_start", 0.0)
+    _shift_segments(result["segments"], analysis_start)
 
     with open(transcript_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)

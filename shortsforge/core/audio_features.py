@@ -126,6 +126,7 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     video_id = video_id_for(video_path)
     video_dir = config["_data_dir"] / video_id
     audio_path = video_dir / "audio.wav"
+    metadata_path = video_dir / "metadata.json"
     features_path = video_dir / "audio_features.json"
 
     if not audio_path.exists():
@@ -138,6 +139,16 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
         return
 
     result = compute_features(audio_path, config["audio_features"])
+
+    # audio.wav may start partway into the source video (analysis range from STEP 1);
+    # shift window timestamps back to absolute video time, same reasoning as transcribe.py.
+    analysis_start = 0.0
+    if metadata_path.exists():
+        analysis_start = json.loads(metadata_path.read_text(encoding="utf-8")).get("analysis_start", 0.0)
+    if analysis_start:
+        for w in result["windows"]:
+            w["start"] += analysis_start
+            w["end"] += analysis_start
 
     with open(features_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)

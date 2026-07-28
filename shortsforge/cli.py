@@ -32,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ingest = sub.add_parser("ingest", help="STEP 1: extraer audio y metadata del video")
     _add_video_arg(p_ingest)
     p_ingest.add_argument("--force", action="store_true", help="Re-generar aunque ya exista audio.wav/metadata.json")
+    p_ingest.add_argument("--start", type=float, default=None, help="Analizar solo desde este segundo (default: 0)")
+    p_ingest.add_argument("--end", type=float, default=None, help="Analizar solo hasta este segundo (default: duracion total)")
     p_ingest.set_defaults(func=ingest.run)
 
     p_transcribe = sub.add_parser("transcribe", help="STEP 2: transcribir audio con faster-whisper")
@@ -74,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_video_arg(p_pipeline)
     p_pipeline.add_argument("--yes", action="store_true", help="No pedir confirmacion de costo antes de la pasada 2 de detect")
     p_pipeline.add_argument("--skip", nargs="*", default=[], choices=["ingest", "transcribe", "analyze", "detect", "rank", "export"], help="Steps a saltear")
+    p_pipeline.add_argument("--start", type=float, default=None, help="Analizar solo desde este segundo (default: 0)")
+    p_pipeline.add_argument("--end", type=float, default=None, help="Analizar solo hasta este segundo (default: duracion total)")
     p_pipeline.set_defaults(func=None)  # handled separately in main()
 
     p_ui = sub.add_parser("ui", help="STEP 9: interfaz web local (sin comandos)")

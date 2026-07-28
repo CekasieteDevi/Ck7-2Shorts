@@ -70,11 +70,18 @@ def probe_metadata(video_path: Path) -> dict[str, Any]:
     }
 
 
-def extract_audio(video_path: Path, audio_path: Path, sample_rate: int, channels: int) -> None:
+def extract_audio(
+    video_path: Path, audio_path: Path, sample_rate: int, channels: int,
+    start: float | None = None, duration: float | None = None,
+) -> None:
     audio_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "ffmpeg", "-y",
-        "-i", str(video_path),
+    cmd = ["ffmpeg", "-y"]
+    if start:
+        cmd += ["-ss", f"{start:.3f}"]
+    cmd += ["-i", str(video_path)]
+    if duration:
+        cmd += ["-t", f"{duration:.3f}"]
+    cmd += [
         "-vn",
         "-ac", str(channels),
         "-ar", str(sample_rate),
