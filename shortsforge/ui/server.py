@@ -119,9 +119,48 @@ def _resolve_video_path(config: dict[str, Any], video_id: str) -> Path:
     raise HTTPException(404, "Video no encontrado. Cargalo primero desde la pantalla principal.")
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mkv"}
+
+
 @app.get("/", response_class=HTMLResponse)
 def index() -> str:
     return (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/api/browse")
+def browse_directory(path: str | None = None) -> dict[str, Any]:
+    base = Path(path) if path else Path.home()
+    if not base.exists() or not base.is_dir():
+        base = Path.home()
+
+    dirs = []
+    videos = []
+    try:
+        for p in base.iterdir():
+            try:
+                if p.is_dir():
+                    dirs.append(p.name)
+                elif p.suffix.lower() in VIDEO_EXTENSIONS:
+                    videos.append(p.name)
+            except OSError:
+                continue  # broken symlinks, permission-denied junctions, etc.
+    except PermissionError:
+        pass
+
+    shortcuts = {name: str(d) for name, d in {
+        "Inicio": Path.home(),
+        "Videos": Path.home() / "Videos",
+        "Escritorio": Path.home() / "Desktop",
+        "Descargas": Path.home() / "Downloads",
+    }.items() if d.is_dir()}
+
+    return {
+        "path": str(base),
+        "parent": str(base.parent) if base.parent != base else None,
+        "dirs": [{"name": n, "path": str(base / n)} for n in sorted(dirs, key=str.lower)],
+        "videos": [{"name": n, "path": str(base / n)} for n in sorted(videos, key=str.lower)],
+        "shortcuts": shortcuts,
+    }
 
 
 @app.get("/api/videos")

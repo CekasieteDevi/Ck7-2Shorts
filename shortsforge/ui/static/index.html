@@ -77,6 +77,14 @@
   .hint { color: var(--muted); font-size: 0.78rem; margin-top: 6px; }
   #currentVideo { font-weight: 600; }
 
+  .browser-panel { margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--bg); }
+  .browser-path { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+  .browser-list { max-height: 280px; overflow-y: auto; }
+  .browser-item { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+  .browser-item:hover { background: var(--panel); }
+  .browser-item .icon { width: 18px; text-align: center; flex-shrink: 0; }
+  .shortcut-btn { padding: 4px 10px !important; border-radius: 20px !important; font-size: 0.78rem !important; font-weight: 400 !important; }
+
   .range-field {
     width: 90px; text-align: center; flex: none; min-width: 0;
     font-family: ui-monospace, Consolas, monospace;
@@ -115,9 +123,20 @@
   <h2>Cargar video</h2>
   <div class="row">
     <input type="text" id="videoPathInput" placeholder="Ruta completa al video (mp4/mkv)">
+    <button class="secondary" onclick="toggleBrowser()">Explorar...</button>
     <button onclick="loadVideo()">Cargar</button>
   </div>
   <div class="hint">Ej: C:\Users\vos\Videos\stream_2026_01_15.mp4</div>
+
+  <div id="browserPanel" class="browser-panel" style="display:none;">
+    <div class="row" style="margin-bottom:10px;">
+      <span id="browserPath" class="browser-path"></span>
+      <button class="secondary" onclick="toggleBrowser()">Cerrar</button>
+    </div>
+    <div class="row" id="browserShortcuts" style="margin-bottom:10px;"></div>
+    <div id="browserList" class="browser-list"></div>
+  </div>
+
   <div id="videoList" style="margin-top:14px;"></div>
 </div>
 
@@ -265,6 +284,67 @@ async function loadVideo() {
     selectVideo(data.video_id);
   } catch (e) {
     alert("No pude cargar el video: " + e.message);
+  }
+}
+
+let browserOpen = false;
+
+function toggleBrowser() {
+  browserOpen = !browserOpen;
+  document.getElementById("browserPanel").style.display = browserOpen ? "block" : "none";
+  if (browserOpen) {
+    const current = document.getElementById("videoPathInput").value.trim();
+    const startDir = current ? current.substring(0, Math.max(current.lastIndexOf("\\"), current.lastIndexOf("/"))) : null;
+    browseTo(startDir || null);
+  }
+}
+
+async function browseTo(path) {
+  let data;
+  try {
+    data = await api(path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse");
+  } catch (e) {
+    alert("No pude abrir esa carpeta: " + e.message);
+    return;
+  }
+
+  document.getElementById("browserPath").textContent = data.path;
+
+  const shortcuts = document.getElementById("browserShortcuts");
+  shortcuts.innerHTML = "";
+  Object.entries(data.shortcuts).forEach(([name, p]) => {
+    const btn = el(`<button class="secondary shortcut-btn"></button>`);
+    btn.textContent = name;
+    btn.onclick = () => browseTo(p);
+    shortcuts.appendChild(btn);
+  });
+
+  const list = document.getElementById("browserList");
+  list.innerHTML = "";
+
+  if (data.parent) {
+    const up = el(`<div class="browser-item"><span class="icon">⬆️</span><span>.. (subir un nivel)</span></div>`);
+    up.onclick = () => browseTo(data.parent);
+    list.appendChild(up);
+  }
+  data.dirs.forEach(d => {
+    const item = el(`<div class="browser-item"><span class="icon">📁</span><span></span></div>`);
+    item.querySelector("span:last-child").textContent = d.name;
+    item.onclick = () => browseTo(d.path);
+    list.appendChild(item);
+  });
+  data.videos.forEach(v => {
+    const item = el(`<div class="browser-item"><span class="icon">🎬</span><span></span></div>`);
+    item.querySelector("span:last-child").textContent = v.name;
+    item.onclick = () => {
+      document.getElementById("videoPathInput").value = v.path;
+      toggleBrowser();
+    };
+    list.appendChild(item);
+  });
+
+  if (!data.dirs.length && !data.videos.length && !data.parent) {
+    list.appendChild(el(`<div class="hint" style="padding:8px;">Carpeta vacia o sin acceso.</div>`));
   }
 }
 
