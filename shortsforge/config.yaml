@@ -1,0 +1,62 @@
+# ShortsForge configuration
+# All paths are relative to the shortsforge/ project root.
+
+project:
+  data_dir: data
+  output_dir: output
+
+ingest:
+  audio_sample_rate: 16000
+  audio_channels: 1
+
+transcribe:
+  model: large-v3
+  fallback_model: medium       # used automatically if large-v3 fails to load (e.g. no GPU/VRAM)
+  device: auto                 # auto | cpu | cuda
+  compute_type: auto           # auto -> float16 on cuda, int8 on cpu
+  language: es
+  word_timestamps: true
+  vad_filter: true
+
+audio_features:
+  window_seconds: 1.0
+  peak_percentile: 90          # windows above this percentile are flagged as emotion peaks
+
+detect:
+  screening_model: claude-haiku-4-5      # pass 1: cheap, high-volume chunk screening
+  ranking_model: claude-sonnet-4-6       # pass 2: detailed clip detection on survivors
+  chunk_duration_seconds: 180
+  chunk_overlap_seconds: 20
+  context_padding_seconds: 30
+  clip_min_seconds: 15
+  clip_max_seconds: 59
+  cost_confirmation_threshold_usd: 0.50  # ask before pass 2 if estimated cost exceeds this
+
+rank:
+  llm_weight: 0.6
+  audio_weight: 0.4
+
+export:
+  formats: [fcpxml, edl, srt]
+  fcpxml_version: "1.9"
+  srt_max_words_per_line: 4
+
+render:
+  enabled: false
+  aspect_ratio: "9:16"
+  layout: centered_crop        # centered_crop | facecam_top_gameplay_bottom
+  facecam:                     # only used when layout = facecam_top_gameplay_bottom
+    x: 0
+    y: 0
+    width: 0
+    height: 0
+  subtitles:
+    burn_in: true
+    font: "Arial Black"
+    font_size: 72
+    outline_width: 4
+
+research:
+  scene_change_threshold: 0.3
+  frames_per_short: 5
+  analysis_model: claude-sonnet-4-6
