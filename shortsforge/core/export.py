@@ -22,7 +22,7 @@ from core.config import video_id_for
 logger = logging.getLogger("shortsforge.export")
 
 
-def _slugify(text: str, max_len: int = 40) -> str:
+def slugify(text: str, max_len: int = 40) -> str:
     slug = re.sub(r"[^a-zA-Z0-9]+", "-", text.strip().lower()).strip("-")
     return slug[:max_len] or "clip"
 
@@ -189,7 +189,7 @@ def run(args: argparse.Namespace, config: dict[str, Any]) -> None:
     max_words = cfg.get("srt_max_words_per_line", 4)
 
     for i, clip in enumerate(candidates, start=1):
-        slug = _slugify(clip.get("titulo_sugerido") or clip.get("hook") or f"clip{i}")
+        slug = slugify(clip.get("titulo_sugerido") or clip.get("hook") or f"clip{i}")
         base_name = f"{i:02d}_{slug}"
         clip_display_name = clip.get("titulo_sugerido") or base_name
 

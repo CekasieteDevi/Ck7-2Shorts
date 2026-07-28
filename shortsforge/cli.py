@@ -61,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_render = sub.add_parser("render", help="STEP 7 (opcional): renderizar clips finales 9:16 con subtitulos")
     _add_video_arg(p_render)
+    p_render.add_argument("--force", action="store_true", help="Re-renderizar aunque ya existan renders")
     p_render.set_defaults(func=render.run)
 
     p_research = sub.add_parser("research", help="STEP 8 (opcional): analizar shorts virales de referencia")
