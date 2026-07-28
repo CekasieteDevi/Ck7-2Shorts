@@ -30,6 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ingest = sub.add_parser("ingest", help="STEP 1: extraer audio y metadata del video")
     _add_video_arg(p_ingest)
+    p_ingest.add_argument("--force", action="store_true", help="Re-generar aunque ya exista audio.wav/metadata.json")
     p_ingest.set_defaults(func=ingest.run)
 
     p_transcribe = sub.add_parser("transcribe", help="STEP 2: transcribir audio con faster-whisper")
