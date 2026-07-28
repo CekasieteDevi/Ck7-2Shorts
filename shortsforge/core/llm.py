@@ -11,6 +11,7 @@ import logging
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,13 @@ CLAUDE_NOT_FOUND_HINT = (
 ESTIMATED_PRICE_PER_M_INPUT_TOKENS = {"haiku": 1.0, "sonnet": 3.0, "opus": 15.0}
 ESTIMATED_PRICE_PER_M_OUTPUT_TOKENS = {"haiku": 5.0, "sonnet": 15.0, "opus": 75.0}
 CHARS_PER_TOKEN_ESTIMATE = 4.0
+
+# Windows' CreateProcess has a hard ~32,767 char total command-line length ceiling (this
+# is real, not cmd.exe's lower ~8191 limit -- hit it directly even after bypassing the
+# .cmd shim). A transcript-heavy prompt blows past that easily. Above this length, write
+# the prompt to a temp file and have Claude read it via the Read tool instead of passing
+# it as an argument -- sidesteps the OS limit entirely since file size isn't bounded by it.
+PROMPT_ARG_SAFE_CHAR_LIMIT = 8000
 
 
 class LLMError(RuntimeError):
@@ -91,58 +99,80 @@ def complete_json(
     """
     claude_bin = _claude_executable()
 
-    cmd = [
-        claude_bin, "-p", prompt,
-        "--model", model,
-        "--output-format", "json",
-        "--no-session-persistence",
-        "--exclude-dynamic-system-prompt-sections",
-        "--json-schema", json.dumps(json_schema),
-    ]
-    if allow_read_tool:
-        cmd += ["--tools", "Read", "--allowedTools", "Read"]
-    else:
-        cmd += ["--tools", ""]
-    if system:
-        cmd += ["--append-system-prompt", system]
+    temp_prompt_path: Path | None = None
+    effective_prompt = prompt
+    effective_allow_read = allow_read_tool
 
-    last_error = "desconocido"
-    for attempt in range(1, max_retries + 1):
-        try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_seconds, encoding="utf-8")
-        except subprocess.TimeoutExpired:
-            last_error = f"timeout despues de {timeout_seconds}s"
-            logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
-            time.sleep(2 ** attempt)
-            continue
+    if len(prompt) > PROMPT_ARG_SAFE_CHAR_LIMIT:
+        fd, raw_path = tempfile.mkstemp(suffix=".txt", prefix="shortsforge_prompt_")
+        temp_prompt_path = Path(raw_path)
+        with open(fd, "w", encoding="utf-8") as f:
+            f.write(prompt)
+        effective_prompt = (
+            f"Lee el archivo de texto en {temp_prompt_path} -- contiene las instrucciones "
+            "completas de esta tarea (es demasiado largo para pasarlo como argumento). "
+            "Segui esas instrucciones al pie de la letra y devolve la respuesta en el "
+            "formato JSON pedido."
+        )
+        effective_allow_read = True
+        logger.debug("Prompt de %d chars excede el limite de argumento, usando archivo temporal: %s", len(prompt), temp_prompt_path)
 
-        if result.returncode != 0:
-            last_error = (result.stderr or result.stdout).strip()[:500]
-            logger.warning("Intento %d/%d fallo (exit %d: %s), reintentando...", attempt, max_retries, result.returncode, last_error)
-            time.sleep(2 ** attempt)
-            continue
+    try:
+        cmd = [
+            claude_bin, "-p", effective_prompt,
+            "--model", model,
+            "--output-format", "json",
+            "--no-session-persistence",
+            "--exclude-dynamic-system-prompt-sections",
+            "--json-schema", json.dumps(json_schema),
+        ]
+        if effective_allow_read:
+            cmd += ["--tools", "Read", "--allowedTools", "Read"]
+        else:
+            cmd += ["--tools", ""]
+        if system:
+            cmd += ["--append-system-prompt", system]
 
-        try:
-            envelope = json.loads(result.stdout)
-        except json.JSONDecodeError as e:
-            last_error = f"salida no es JSON valido: {e}"
-            logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
-            time.sleep(2 ** attempt)
-            continue
+        last_error = "desconocido"
+        for attempt in range(1, max_retries + 1):
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_seconds, encoding="utf-8")
+            except subprocess.TimeoutExpired:
+                last_error = f"timeout despues de {timeout_seconds}s"
+                logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
+                time.sleep(2 ** attempt)
+                continue
 
-        if envelope.get("is_error"):
-            last_error = envelope.get("result", "error desconocido de Claude Code")
-            logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
-            time.sleep(2 ** attempt)
-            continue
+            if result.returncode != 0:
+                last_error = (result.stderr or result.stdout).strip()[:500]
+                logger.warning("Intento %d/%d fallo (exit %d: %s), reintentando...", attempt, max_retries, result.returncode, last_error)
+                time.sleep(2 ** attempt)
+                continue
 
-        structured = envelope.get("structured_output")
-        if structured is None:
-            last_error = "la respuesta no incluyo structured_output valido segun el json_schema"
-            logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
-            time.sleep(2 ** attempt)
-            continue
+            try:
+                envelope = json.loads(result.stdout)
+            except json.JSONDecodeError as e:
+                last_error = f"salida no es JSON valido: {e}"
+                logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
+                time.sleep(2 ** attempt)
+                continue
 
-        return structured, float(envelope.get("total_cost_usd", 0.0))
+            if envelope.get("is_error"):
+                last_error = envelope.get("result", "error desconocido de Claude Code")
+                logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
+                time.sleep(2 ** attempt)
+                continue
 
-    raise LLMError(f"Fallaron {max_retries} intentos llamando a Claude Code CLI: {last_error}")
+            structured = envelope.get("structured_output")
+            if structured is None:
+                last_error = "la respuesta no incluyo structured_output valido segun el json_schema"
+                logger.warning("Intento %d/%d fallo (%s), reintentando...", attempt, max_retries, last_error)
+                time.sleep(2 ** attempt)
+                continue
+
+            return structured, float(envelope.get("total_cost_usd", 0.0))
+
+        raise LLMError(f"Fallaron {max_retries} intentos llamando a Claude Code CLI: {last_error}")
+    finally:
+        if temp_prompt_path is not None:
+            temp_prompt_path.unlink(missing_ok=True)
